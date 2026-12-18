@@ -5,9 +5,11 @@ using System.Reflection;
 using System.Runtime.CompilerServices;
 using CommunityToolkit.WinUI.UI;
 using CommunityToolkit.WinUI.UI.Controls;
+using CommunityToolkit.WinUI.UI.Controls.Primitives;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
+using Microsoft.UI.Xaml.Media;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 using Uno.UI.RuntimeTests;
 
@@ -122,6 +124,79 @@ namespace CommunityToolkit.WinUI.RuntimeTests.Tests
 
             GC.KeepAlive(source);
             GC.KeepAlive(items);
+        }
+
+        // A column header used to light up under the pointer and when pressed even when clicking or dragging it could do nothing.
+        [TestMethod]
+        public async Task When_Grid_Neither_Sorts_Nor_Reorders_Then_Headers_Ignore_The_Pointer()
+        {
+            var grid = await LoadGrid();
+            grid.CanUserSortColumns = false;
+            grid.CanUserReorderColumns = false;
+            var header = GetColumnHeader(grid, nameof(Person.Name));
+
+            Assert.AreEqual("Normal", ApplyPointerState(header, isPressed: false));
+            Assert.AreEqual("Normal", ApplyPointerState(header, isPressed: true));
+        }
+
+        [TestMethod]
+        public async Task When_Column_Can_Neither_Sort_Nor_Reorder_Then_Its_Header_Ignores_The_Pointer()
+        {
+            var grid = await LoadGrid();
+            var column = grid.Columns.Single(c => (string)c.Header == nameof(Person.Name));
+            column.CanUserSort = false;
+            column.CanUserReorder = false;
+            var header = GetColumnHeader(grid, nameof(Person.Name));
+
+            Assert.AreEqual("Normal", ApplyPointerState(header, isPressed: false));
+            Assert.AreEqual("Normal", ApplyPointerState(header, isPressed: true));
+        }
+
+        [TestMethod]
+        public async Task When_Column_Can_Sort_Then_Its_Header_Responds_To_The_Pointer()
+        {
+            var grid = await LoadGrid();
+            grid.CanUserReorderColumns = false;
+            var header = GetColumnHeader(grid, nameof(Person.Name));
+
+            Assert.AreEqual("PointerOver", ApplyPointerState(header, isPressed: false));
+            Assert.AreEqual("Pressed", ApplyPointerState(header, isPressed: true));
+        }
+
+        [TestMethod]
+        public async Task When_Column_Can_Be_Reordered_Then_Its_Header_Responds_To_The_Pointer()
+        {
+            var grid = await LoadGrid();
+            grid.CanUserSortColumns = false;
+            var header = GetColumnHeader(grid, nameof(Person.Name));
+
+            Assert.AreEqual("PointerOver", ApplyPointerState(header, isPressed: false));
+            Assert.AreEqual("Pressed", ApplyPointerState(header, isPressed: true));
+        }
+
+        private static DataGridColumnHeader GetColumnHeader(DataGrid grid, string header)
+            => grid.FindDescendants().OfType<DataGridColumnHeader>().Single(h => h.Content as string == header);
+
+        // Injected pointer input is unreliable with this engine (see the wheel tests below), so this sets what the header's pointer
+        // handlers set when the pointer is over it or pressing it, applies the header's states as they do, and returns its common state.
+        private static string? ApplyPointerState(DataGridColumnHeader header, bool isPressed)
+        {
+            SetHeaderProperty(header, "IsPointerOver", true);
+            SetHeaderProperty(header, "IsPressed", isPressed);
+
+            var applyState = typeof(DataGridColumnHeader).GetMethod("ApplyState", BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(applyState, "DataGridColumnHeader.ApplyState was not found");
+            applyState.Invoke(header, new object[] { false });
+
+            var root = (FrameworkElement)VisualTreeHelper.GetChild(header, 0);
+            return VisualStateManager.GetVisualStateGroups(root).Single(g => g.Name == "CommonStates").CurrentState?.Name;
+        }
+
+        private static void SetHeaderProperty(DataGridColumnHeader header, string name, bool value)
+        {
+            var property = typeof(DataGridColumnHeader).GetProperty(name, BindingFlags.Instance | BindingFlags.NonPublic);
+            Assert.IsNotNull(property, $"DataGridColumnHeader.{name} was not found");
+            property.SetValue(header, value);
         }
 
         // The mouse wheel used to jump a fixed 30px per notch. It now moves like the ScrollViewer: 15% of the viewport per notch,
