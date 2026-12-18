@@ -233,12 +233,15 @@ namespace CommunityToolkit.WinUI.UI.Controls.Primitives
         {
             DragMode dragMode = this.OwningGrid == null ? DragMode.None : this.OwningGrid.ColumnHeaderInteractionInfo.DragMode;
 
-            // Common States
-            if (this.IsPressed && dragMode != DragMode.Resize)
+            // Common States: the header responds to the pointer only if a click can sort its column or a drag can reorder it.
+            bool showPointerStates = dragMode != DragMode.Resize &&
+                (CanSortColumn() || (this.OwningGrid != null && CanReorderColumn(this.OwningColumn)));
+
+            if (this.IsPressed && showPointerStates)
             {
                 VisualStates.GoToState(this, useTransitions, VisualStates.StatePressed, VisualStates.StatePointerOver, VisualStates.StateNormal);
             }
-            else if (this.IsPointerOver && dragMode != DragMode.Resize)
+            else if (this.IsPointerOver && showPointerStates)
             {
                 VisualStates.GoToState(this, useTransitions, VisualStates.StatePointerOver, VisualStates.StateNormal);
             }
@@ -318,14 +321,18 @@ namespace CommunityToolkit.WinUI.UI.Controls.Primitives
             }
         }
 
-        private void ProcessSort()
+        private bool CanSortColumn()
         {
-            if (this.OwningColumn != null &&
+            return this.OwningColumn != null &&
                 this.OwningGrid != null &&
-                this.OwningGrid.EditingRow == null &&
                 this.OwningColumn != this.OwningGrid.ColumnsInternal.FillerColumn &&
                 this.OwningGrid.CanUserSortColumns &&
-                this.OwningColumn.CanUserSort)
+                this.OwningColumn.CanUserSort;
+        }
+
+        private void ProcessSort()
+        {
+            if (CanSortColumn() && this.OwningGrid.EditingRow == null)
             {
                 DataGridColumnEventArgs ea = new DataGridColumnEventArgs(this.OwningColumn);
                 this.OwningGrid.OnColumnSorting(ea);
